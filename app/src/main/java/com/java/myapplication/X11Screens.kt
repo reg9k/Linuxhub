@@ -83,6 +83,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.doro.terminal.shell.desktop.DesktopForegroundNotification
+import com.doro.terminal.shell.L10n
+import com.doro.terminal.shell.GuestLocale
+import com.doro.terminal.shell.R
+import com.doro.terminal.shell.tr
+import com.doro.terminal.shell.findActivity
 import com.doro.terminal.shell.desktop.DesktopSessionService
 import com.doro.terminal.shell.desktop.PublicIslandNotifier
 import com.doro.terminal.shell.desktop.XiaomiIslandNotifier
@@ -168,7 +173,18 @@ fun TerminalSettingsPage(onOpenLabs: () -> Unit) {
                 .padding(top = linuxHubPageContentTopPadding())
         ) {
             LinuxHubContentTopProbe()
-            SettingSection("外观")
+            SettingSection(tr(R.string.settings_language_section))
+            ChoiceSetting(
+                tr(R.string.settings_language_title),
+                L10n.KEY,
+                listOf(tr(R.string.settings_language_system) to L10n.SYSTEM) +
+                    GuestLocale.entries.map { it.nativeName to it.languageTag },
+                prefs,
+            ) { tag ->
+                L10n.setLanguage(context, tag)
+                context.findActivity()?.recreate()
+            }
+            SettingSection(tr(R.string.x11_section_appearance))
             val scope = rememberCoroutineScope()
             val pickWallpaper = rememberLauncherForActivityResult(
                 ActivityResultContracts.GetContent()
@@ -178,72 +194,72 @@ fun TerminalSettingsPage(onOpenLabs: () -> Unit) {
                 }
             }
             ActionSetting(
-                "背景壁纸",
-                if (AppWallpaper.path != null) "已自定义" else "默认渐变",
+                tr(R.string.x11_wallpaper_title),
+                if (AppWallpaper.path != null) tr(R.string.x11_wallpaper_custom) else tr(R.string.x11_wallpaper_default),
             ) { pickWallpaper.launch("image/*") }
             if (AppWallpaper.path != null) {
-                ActionSetting("恢复默认背景", "清除") { AppWallpaper.clear(context) }
+                ActionSetting(tr(R.string.x11_wallpaper_restore_title), tr(R.string.x11_action_clear)) { AppWallpaper.clear(context) }
             }
-            SettingSection("实验室")
-            ActionSetting("实验室功能", "进入") { onOpenLabs() }
+            SettingSection(tr(R.string.x11_section_labs))
+            ActionSetting(tr(R.string.x11_labs_entry_title), tr(R.string.x11_action_enter)) { onOpenLabs() }
 
-            SettingSection("图形路线")
+            SettingSection(tr(R.string.x11_section_graphics))
             val gpu = detectedGpu
             if (gpu == null) {
-                NoteSetting("检测中", "读取设备 GPU 与驱动栈…")
+                NoteSetting(tr(R.string.x11_gpu_detecting), tr(R.string.x11_gpu_detecting_detail))
             } else {
                 NoteSetting("GPU", gpuTitle(gpu))
-                NoteSetting("驱动链", gpuDriverStack(gpu))
-                NoteSetting("上屏", gpuPresentPath(gpu))
+                NoteSetting(tr(R.string.x11_gpu_driver_stack), gpuDriverStack(gpu))
+                NoteSetting(tr(R.string.x11_gpu_present_path), gpuPresentPath(gpu))
             }
-            SwitchSetting("应用 GPU 加速（默认开启；关闭后强制软件渲染）", "gpuAcceleration", true, prefs)
+            SwitchSetting(tr(R.string.x11_gpu_acceleration), "gpuAcceleration", true, prefs)
 
-            SettingSection("显示输出（WD 直连）")
+            SettingSection(tr(R.string.x11_section_display))
             // 这里以前写的是 "X11 显示输出"：X11 已经从启动链里整个移除了，
             // 设置页继续挂旧名字会让人以为还能切回去。
-            NoteSetting("显示后端", "WD · Wayland 直连")
-            NoteSetting("合成器", "GNOME Shell 46 · mutter 46.2 · Wayland")
-            ChoiceSetting("分辨率模式", "displayResolutionMode", listOf("原生" to "native", "缩放" to "scaled", "精确" to "exact", "自定义" to "custom"), prefs)
+            NoteSetting(tr(R.string.x11_display_backend), tr(R.string.x11_display_backend_value))
+            NoteSetting(tr(R.string.x11_compositor), "GNOME Shell 46 · mutter 46.2 · Wayland")
+            ChoiceSetting(tr(R.string.x11_resolution_mode), "displayResolutionMode", listOf(tr(R.string.x11_resolution_native) to "native", tr(R.string.x11_resolution_scaled) to "scaled", tr(R.string.x11_resolution_exact) to "exact", tr(R.string.x11_resolution_custom) to "custom"), prefs)
             if (availability.showDisplayScale) {
-                SliderSetting("显示缩放", "displayScale", 30f, 300f, 100f, prefs)
+                SliderSetting(tr(R.string.x11_display_scale), "displayScale", 30f, 300f, 100f, prefs)
             }
             if (availability.showExactResolution) {
-                ChoiceSetting("精确分辨率", "displayResolutionExact", listOf("1280×720" to "1280x720", "1280×800" to "1280x800", "1280×1024" to "1280x1024", "1600×900" to "1600x900", "1920×1080" to "1920x1080", "1920×1200" to "1920x1200"), prefs)
+                ChoiceSetting(tr(R.string.x11_exact_resolution), "displayResolutionExact", listOf("1280×720" to "1280x720", "1280×800" to "1280x800", "1280×1024" to "1280x1024", "1600×900" to "1600x900", "1920×1080" to "1920x1080", "1920×1200" to "1920x1200"), prefs)
             }
             if (availability.showCustomResolution) {
-                TextSetting("自定义分辨率", "displayResolutionCustom", "1280x800", prefs)
+                TextSetting(tr(R.string.x11_custom_resolution), "displayResolutionCustom", "1280x800", prefs)
             }
             // WD 不暴露「过滤模式」：像素由 SurfaceFlinger 合成，宿主侧没有滤波开关
             // （对应 anland/X11 的 displayFilteringMode，在 WD 下无消费者）。
             if (availability.showDisplaySizingControls) {
-                SwitchSetting("自动调整分辨率", "adjustResolution", false, prefs)
-                SwitchSetting("拉伸显示", "displayStretch", false, prefs)
+                SwitchSetting(tr(R.string.x11_adjust_resolution), "adjustResolution", false, prefs)
+                SwitchSetting(tr(R.string.x11_display_stretch), "displayStretch", false, prefs)
             }
             /* 帧率：桌面和远程共用这一个设置。60 是默认；90/120 需要屏幕本身支持，
              * 同时也要求编码器和 Wi-Fi 跟得上，所以放在显示输出里，改完重启桌面生效。 */
-            ChoiceSetting("桌面帧率", "desktopFps", listOf("60 帧" to "60", "90 帧" to "90", "120 帧" to "120", "不限" to "0"), prefs)
-            SwitchSetting("全屏", "fullscreen", true, prefs)
+            ChoiceSetting(tr(R.string.x11_desktop_fps), "desktopFps", listOf(tr(R.string.x11_fps_60) to "60", tr(R.string.x11_fps_90) to "90", tr(R.string.x11_fps_120) to "120", tr(R.string.x11_fps_unlimited) to "0"), prefs)
+            SwitchSetting(tr(R.string.x11_fullscreen), "fullscreen", true, prefs)
             // 自动方向（SCREEN_ORIENTATION_UNSPECIFIED）在 WD 路径上必死：桌面尺寸在建环时
             // 固定，转屏只是把同一份画面贴到新 Surface 上，mutter 侧直接崩。只留能用的两档。
-            ChoiceSetting("强制方向", "forceOrientation", listOf("横屏" to "landscape", "竖屏" to "portrait"), prefs)
-            SwitchSetting("延伸到挖孔区域", "hideCutout", true, prefs)
-            SwitchSetting("保持屏幕常亮", "keepScreenOn", true, prefs)
+            ChoiceSetting(tr(R.string.x11_force_orientation), "forceOrientation", listOf(tr(R.string.x11_orientation_landscape) to "landscape", tr(R.string.x11_orientation_portrait) to "portrait"), prefs)
+            SwitchSetting(tr(R.string.x11_hide_cutout), "hideCutout", true, prefs)
+            SwitchSetting(tr(R.string.x11_keep_screen_on), "keepScreenOn", true, prefs)
 
-            SettingSection("指针输入")
+            SettingSection(tr(R.string.x11_section_pointer))
             // 「直接触摸」暂时从设置里摘掉：它的窗口/图标拖动在 guest 侧还有 bug
             // （拖窗口飞最左、拖图标弹回），放出来只会让人踩坑。
             // 实现没删，WdTouchInput 里 mode "3" 的分支仍然完整，修好后再放回这一项。
-            ChoiceSetting("触摸模式", "touchMode", listOf("触摸板" to "1", "模拟触摸" to "2"), prefs)
+            ChoiceSetting(tr(R.string.x11_touch_mode), "touchMode", listOf(tr(R.string.x11_touchpad) to "1", tr(R.string.x11_emulated_touch) to "2"), prefs)
             if (availability.showScaleTouchpad) {
-                SwitchSetting("缩放触摸板", "scaleTouchpad", true, prefs)
+                SwitchSetting(tr(R.string.x11_scale_touchpad), "scaleTouchpad", true, prefs)
             }
             // 只留 WD 真读的项：手写笔/轻触移动/忽略手柄/指针捕获/捕获变换在 WD 路径没有消费者，
             // 已从页面摘掉（选了不生效的开关比没有更糟），差异记录见 husk-wd 账本。
-            SliderSetting("指针速度", "capturedPointerSpeedFactor", 1f, 300f, 100f, prefs)
+            SliderSetting(tr(R.string.x11_pointer_speed), "capturedPointerSpeedFactor", 1f, 300f, 100f, prefs)
             ChoiceSetting(
-                "返回键",
+                tr(R.string.x11_back_key),
                 "desktopBackAction",
-                listOf("呼出键盘" to "keyboard", "返回主页" to "home"),
+                listOf(tr(R.string.x11_back_key_keyboard) to "keyboard", tr(R.string.x11_back_key_home) to "home"),
                 prefs
             )
 
@@ -271,10 +287,10 @@ private fun ActionSetting(title: String, value: String, onClick: () -> Unit) {
 }
 
 private fun shizukuText(state: ShizukuBridge.State): String = when (state) {
-    ShizukuBridge.State.READY -> "已连接 · 已授权"
-    ShizukuBridge.State.NO_PERMISSION -> "已连接 · 未授权"
-    ShizukuBridge.State.NOT_RUNNING -> "已安装 · 服务未启动"
-    ShizukuBridge.State.NOT_INSTALLED -> "未安装"
+    ShizukuBridge.State.READY -> tr(R.string.x11_shizuku_ready)
+    ShizukuBridge.State.NO_PERMISSION -> tr(R.string.x11_shizuku_no_permission)
+    ShizukuBridge.State.NOT_RUNNING -> tr(R.string.x11_shizuku_not_running)
+    ShizukuBridge.State.NOT_INSTALLED -> tr(R.string.x11_shizuku_not_installed)
 }
 
 /**
@@ -315,14 +331,14 @@ private fun LabsBetaFootnote() {
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
             Text(
-                "Beta 说明",
+                tr(R.string.x11_beta_note_title),
                 color = XText,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(5.dp))
             Text(
-                "以上实验功能仍处于 Beta 测试阶段，可能存在较多问题，当前版本会持续快速迭代；如遇异常请等待后续版本修复。",
+                tr(R.string.x11_beta_note_body),
                 color = XText.copy(alpha = 0.62f),
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
@@ -371,7 +387,7 @@ internal fun LabsPage(
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    "原生 APK 应用",
+                                    tr(R.string.x11_labs_native_apk_title),
                                     color = XText,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -381,14 +397,14 @@ internal fun LabsPage(
                             }
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                if (selectedCount > 0) "已选择 $selectedCount 个应用" else "Shizuku 授权 · 选择要放进抽屉的应用",
+                                if (selectedCount > 0) tr(R.string.x11_labs_selected_apps_count, selectedCount) else tr(R.string.x11_labs_native_apk_subtitle),
                                 color = XText.copy(alpha = 0.56f),
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
                             )
                         }
                         Text(
-                            "进入",
+                            tr(R.string.x11_action_enter),
                             color = XAccent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -415,7 +431,7 @@ internal fun LabsPage(
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    "独立应用模式",
+                                    tr(R.string.x11_labs_standalone_title),
                                     color = XText,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -425,14 +441,14 @@ internal fun LabsPage(
                             }
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                "Linux 应用（DEB）· 只启动一个应用，不启动整套 GNOME",
+                                tr(R.string.x11_labs_standalone_subtitle),
                                 color = XText.copy(alpha = 0.56f),
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
                             )
                         }
                         Text(
-                            "进入",
+                            tr(R.string.x11_action_enter),
                             color = XAccent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -459,7 +475,7 @@ internal fun LabsPage(
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    "台前调度",
+                                    tr(R.string.x11_stage_manager_title),
                                     color = XText,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -469,14 +485,14 @@ internal fun LabsPage(
                             }
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                "GNOME 桌面窗口分组与舞台切换",
+                                tr(R.string.x11_stage_manager_subtitle),
                                 color = XText.copy(alpha = 0.56f),
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
                             )
                         }
                         Text(
-                            "进入",
+                            tr(R.string.x11_action_enter),
                             color = XAccent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -503,7 +519,7 @@ internal fun LabsPage(
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    "上岛",
+                                    tr(R.string.x11_island_title),
                                     color = XText,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -513,14 +529,14 @@ internal fun LabsPage(
                             }
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                "Android 原生 Live Updates · vivo 私有原子岛",
+                                tr(R.string.x11_island_subtitle),
                                 color = XText.copy(alpha = 0.56f),
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
                             )
                         }
                         Text(
-                            "进入",
+                            tr(R.string.x11_action_enter),
                             color = XAccent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -558,7 +574,7 @@ internal fun LabsStageManagerPage(onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "台前调度",
+                            tr(R.string.x11_stage_manager_title),
                             color = XText,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -568,7 +584,7 @@ internal fun LabsStageManagerPage(onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "请从桌面的控制中心中调用此处暂未添加模块",
+                        tr(R.string.x11_stage_manager_notice),
                         color = XText,
                         fontSize = 14.sp,
                         lineHeight = 21.sp,
@@ -582,14 +598,14 @@ internal fun LabsStageManagerPage(onBack: () -> Unit) {
             ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
                     Text(
-                        "Beta 说明",
+                        tr(R.string.x11_beta_note_title),
                         color = XText,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "台前调度仍处于 Beta 测试阶段，功能还在持续补齐，已知问题较多，测试中可能遇到窗口分组、切换或恢复异常；遇到问题请等待后续版本更新。",
+                        tr(R.string.x11_stage_manager_beta_body),
                         color = XText.copy(alpha = 0.62f),
                         fontSize = 12.sp,
                         lineHeight = 19.sp,
@@ -630,7 +646,7 @@ internal fun LabsIslandPage(onBack: () -> Unit) {
             }
             DesktopForegroundNotification.refresh(context)
         } else if (enabled && !promotionAllowed) {
-            permissionNote = "系统尚未允许本应用发布优先通知，请在系统设置中开启后返回。"
+            permissionNote = tr(R.string.x11_island_permission_note)
         }
     }
 
@@ -647,7 +663,7 @@ internal fun LabsIslandPage(onBack: () -> Unit) {
         if (enabled) {
             promotionAllowed = PublicIslandNotifier.canPostPromoted(context)
             if (!promotionAllowed && !privateIslandAvailable()) {
-                permissionNote = "请在系统上岛设置中允许 LinuxHub，返回后自动生效。"
+                permissionNote = tr(R.string.x11_island_allow_note)
                 PublicIslandNotifier.openPromotionSettings(context)
                 return
             }
@@ -672,7 +688,7 @@ internal fun LabsIslandPage(onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "上岛",
+                            tr(R.string.x11_island_title),
                             color = XText,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -698,7 +714,7 @@ internal fun LabsIslandPage(onBack: () -> Unit) {
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    if (enabled) "关闭上岛" else "启动上岛",
+                                    if (enabled) tr(R.string.x11_island_disable) else tr(R.string.x11_island_enable),
                                     color = XText,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -724,7 +740,7 @@ internal fun LabsIslandPage(onBack: () -> Unit) {
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        "打开系统上岛授权",
+                                        tr(R.string.x11_island_open_settings),
                                         color = XText,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
@@ -744,7 +760,7 @@ internal fun LabsIslandPage(onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "桌面启动后通过 Android 原生 Live Updates（流体云 / 超级岛）显示运行状态和时长；vivo / iQOO 使用私有原子岛协议，小米 HyperOS 3 使用焦点通知 / 超级岛模板。点击卡片进入桌面。",
+                        tr(R.string.x11_island_description),
                         color = XText.copy(alpha = 0.62f),
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
@@ -776,39 +792,39 @@ internal fun LabsNativeApkPage(
                     .padding(top = linuxHubPageContentTopPadding())
             ) {
                 LinuxHubContentTopProbe()
-                SettingSection("① Shizuku")
+                SettingSection(tr(R.string.x11_section_shizuku))
                 NoteSetting("Shizuku", shizukuText(shizuku))
                 ActionSetting(
-                    "授权 / 刷新",
+                    tr(R.string.x11_shizuku_action),
                     when (shizuku) {
-                        ShizukuBridge.State.READY -> "已授权"
-                        ShizukuBridge.State.NO_PERMISSION -> "申请"
-                        else -> "刷新"
+                        ShizukuBridge.State.READY -> tr(R.string.x11_shizuku_authorized)
+                        ShizukuBridge.State.NO_PERMISSION -> tr(R.string.x11_shizuku_request)
+                        else -> tr(R.string.x11_action_refresh)
                     },
                 ) {
                     if (shizuku != ShizukuBridge.State.READY) {
                         ShizukuBridge.request()
-                        note = "已在 Shizuku 里发起授权；返回后再点一次本行刷新"
+                        note = tr(R.string.x11_shizuku_request_note)
                     }
                     shizuku = ShizukuBridge.state(context)
                 }
 
-                SettingSection("② 应用")
+                SettingSection(tr(R.string.x11_section_apps))
                 ActionSetting(
-                    "选择应用",
-                    if (selectedCount > 0) "已选择 $selectedCount 个" else "未选择",
+                    tr(R.string.x11_action_select_apps),
+                    if (selectedCount > 0) tr(R.string.x11_selected_count, selectedCount) else tr(R.string.x11_not_selected),
                 ) { onOpenPicker() }
                 NoteSetting(
-                    "抽屉状态",
-                    if (selectedCount > 0) "已写入「打开应用」" else "未写入",
+                    tr(R.string.x11_drawer_status),
+                    if (selectedCount > 0) tr(R.string.x11_drawer_written) else tr(R.string.x11_drawer_not_written),
                 )
 
-                SettingSection("③ 抽屉")
-                NoteSetting("已选择", "$selectedCount 个应用")
-                ActionSetting("清空抽屉", "移除全部") {
+                SettingSection(tr(R.string.x11_section_drawer))
+                NoteSetting(tr(R.string.x11_selected_label), tr(R.string.x11_apps_count, selectedCount))
+                ActionSetting(tr(R.string.x11_clear_drawer), tr(R.string.x11_remove_all)) {
                     AndroidAppsToDesktop.clear(context)
                     selectedCount = 0
-                    note = "已清空「打开应用」里的安卓应用"
+                    note = tr(R.string.x11_drawer_cleared_note)
                 }
 
                 note?.let {
@@ -817,7 +833,7 @@ internal fun LabsNativeApkPage(
                 }
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    "自己选择要放进「打开应用」抽屉的安卓应用；点开后会在 GNOME 桌面里打开独立窗口。",
+                    tr(R.string.x11_native_apk_page_hint),
                     color = XText,
                     fontSize = 12.sp,
                 )
@@ -853,7 +869,7 @@ internal fun LabsNativeApkPickerPage(onBack: () -> Unit) {
                 }
                 apps = result
                 busy = false
-                if (result == null) error = "读取应用列表失败，点刷新重试"
+                if (result == null) error = tr(R.string.x11_load_android_apps_failed)
             }
         }
     }
@@ -863,7 +879,7 @@ internal fun LabsNativeApkPickerPage(onBack: () -> Unit) {
         selected = AndroidAppsToDesktop.setSelected(context, flattened, choose)
         scope.launch {
             val result = withContext(Dispatchers.IO) { AndroidAppsToDesktop.sync(context) }
-            error = result.error?.let { "写入抽屉失败：$it" }
+            error = result.error?.let { tr(R.string.x11_drawer_write_failed, it) }
         }
     }
 
@@ -914,7 +930,7 @@ internal fun LabsNativeApkPickerPage(onBack: () -> Unit) {
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (query.isEmpty()) {
                                     Text(
-                                        "搜索应用名称或包名",
+                                        tr(R.string.x11_search_android_apps_hint),
                                         color = XText.copy(alpha = 0.42f),
                                         fontSize = 14.sp,
                                     )
@@ -932,7 +948,7 @@ internal fun LabsNativeApkPickerPage(onBack: () -> Unit) {
                             pressedScale = 0.94f,
                         ) {
                             Text(
-                                "清除",
+                                tr(R.string.x11_action_clear),
                                 color = XAccent,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -956,11 +972,11 @@ internal fun LabsNativeApkPickerPage(onBack: () -> Unit) {
                     ) {
                         Text(
                             when {
-                                apps == null && busy -> "正在读取应用列表…"
-                                apps == null -> "尚未读取应用列表"
+                                apps == null && busy -> tr(R.string.x11_loading_android_apps)
+                                apps == null -> tr(R.string.x11_android_apps_not_loaded)
                                 normalizedQuery.isNotEmpty() ->
-                                    "已选择 ${selected.size} 个 · 找到 ${filteredApps.size} 个"
-                                else -> "已选择 ${selected.size} 个 · 共 $total 个应用"
+                                    tr(R.string.x11_selected_and_found, selected.size, filteredApps.size)
+                                else -> tr(R.string.x11_selected_and_total, selected.size, total)
                             },
                             color = XText.copy(alpha = 0.58f),
                             fontSize = 12.sp,
@@ -973,7 +989,7 @@ internal fun LabsNativeApkPickerPage(onBack: () -> Unit) {
                                 pressedScale = 0.94f,
                             ) {
                                 Text(
-                                    "清空",
+                                    tr(R.string.x11_action_clear_all),
                                     color = XAccent,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -987,7 +1003,7 @@ internal fun LabsNativeApkPickerPage(onBack: () -> Unit) {
                             pressedScale = 0.94f,
                         ) {
                             Text(
-                                if (busy) "读取中" else "刷新",
+                                if (busy) tr(R.string.x11_loading_short) else tr(R.string.x11_action_refresh),
                                 color = if (busy) XText.copy(alpha = 0.32f) else XAccent,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1012,7 +1028,7 @@ internal fun LabsNativeApkPickerPage(onBack: () -> Unit) {
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    if (busy) "正在读取应用列表…" else "应用列表尚未读取",
+                                    if (busy) tr(R.string.x11_loading_android_apps) else tr(R.string.x11_android_apps_not_loaded_short),
                                     color = XText.copy(alpha = 0.48f),
                                     fontSize = 14.sp,
                                 )
@@ -1024,7 +1040,7 @@ internal fun LabsNativeApkPickerPage(onBack: () -> Unit) {
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    "没有可选择的安卓应用",
+                                    tr(R.string.x11_no_android_apps),
                                     color = XText.copy(alpha = 0.48f),
                                     fontSize = 14.sp,
                                 )
@@ -1036,7 +1052,7 @@ internal fun LabsNativeApkPickerPage(onBack: () -> Unit) {
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    "没有找到匹配的应用，换个关键词试试",
+                                    tr(R.string.x11_no_matching_apps),
                                     color = XText.copy(alpha = 0.48f),
                                     fontSize = 14.sp,
                                 )
@@ -1213,7 +1229,8 @@ private fun ChoiceSetting(
     title: String,
     key: String,
     choices: List<*>,
-    prefs: android.content.SharedPreferences
+    prefs: android.content.SharedPreferences,
+    onChanged: (String) -> Unit = {},
 ) {
     val options = choices.map { option ->
         if (option is Pair<*, *>) option.first.toString() to option.second.toString()
@@ -1236,6 +1253,7 @@ private fun ChoiceSetting(
                 val index = options.indexOfFirst { it.second == value }.coerceAtLeast(0)
                 value = options[(index + 1) % options.size].second
                 prefs.edit().putString(key, value).apply()
+                onChanged(value)
             }
             .padding(horizontal = 12.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.SpaceBetween
@@ -1250,24 +1268,24 @@ private fun ChoiceSetting(
  * 换 SoC 只影响 DeviceGpuProbe 的判定，设置页一个字都不用改。
  */
 private fun gpuTitle(mode: GpuRenderMode): String = when (mode) {
-    GpuRenderMode.ZINK, GpuRenderMode.KGSL -> "高通 Adreno"
+    GpuRenderMode.ZINK, GpuRenderMode.KGSL -> tr(R.string.x11_gpu_adreno)
     GpuRenderMode.PANVK -> "Mali · PanVK"
     GpuRenderMode.VIRGL -> "Mali · VirGL"
-    GpuRenderMode.SOFTWARE -> "软件兼容"
+    GpuRenderMode.SOFTWARE -> tr(R.string.x11_gpu_software)
 }
 
 private fun gpuDriverStack(mode: GpuRenderMode): String = when (mode) {
     GpuRenderMode.ZINK -> "Zink → Turnip → KGSL"
-    GpuRenderMode.KGSL -> "KGSL 直连"
+    GpuRenderMode.KGSL -> tr(R.string.x11_gpu_stack_kgsl)
     GpuRenderMode.PANVK -> "Zink → PanVK → kbase"
-    GpuRenderMode.VIRGL -> "VirGL 转译"
-    GpuRenderMode.SOFTWARE -> "llvmpipe 软件渲染"
+    GpuRenderMode.VIRGL -> tr(R.string.x11_gpu_stack_virgl)
+    GpuRenderMode.SOFTWARE -> tr(R.string.x11_gpu_stack_software)
 }
 
 private fun gpuPresentPath(mode: GpuRenderMode): String = when (mode) {
-    GpuRenderMode.ZINK, GpuRenderMode.KGSL, GpuRenderMode.PANVK -> "WD 零拷贝直连"
-    GpuRenderMode.VIRGL -> "WD 直连 · 数据经转译"
-    GpuRenderMode.SOFTWARE -> "WD 直连 · 软件合成"
+    GpuRenderMode.ZINK, GpuRenderMode.KGSL, GpuRenderMode.PANVK -> tr(R.string.x11_gpu_present_zero_copy)
+    GpuRenderMode.VIRGL -> tr(R.string.x11_gpu_present_translated)
+    GpuRenderMode.SOFTWARE -> tr(R.string.x11_gpu_present_software)
 }
 
 @Composable
@@ -1395,36 +1413,36 @@ internal fun LabsGuestAppsPage(
                     .padding(top = linuxHubPageContentTopPadding())
             ) {
                 LinuxHubContentTopProbe()
-                SettingSection("① 已选择的应用")
-                NoteSetting("已选择", "$selectedCount 个应用")
+                SettingSection(tr(R.string.x11_section_selected_apps))
+                NoteSetting(tr(R.string.x11_selected_label), tr(R.string.x11_apps_count, selectedCount))
                 if (selectedCount > 0) {
-                    ActionSetting("清空已选择", "移除全部") {
+                    ActionSetting(tr(R.string.x11_clear_selected), tr(R.string.x11_remove_all)) {
                         GuestGuiApps.clearSelected(context)
                         selected = emptySet()
                     }
                 }
                 ActionSetting(
-                    "编辑已选择的应用",
-                    "名称 / 图标",
+                    tr(R.string.x11_edit_selected_apps),
+                    tr(R.string.x11_name_icon),
                 ) { onOpenPicker() }
 
-                SettingSection("② 显示")
+                SettingSection(tr(R.string.x11_guest_section_display))
                 // 与完整桌面共用同一套窗口偏好键，不另存一份 guest* 值。
-                SwitchSetting("全屏", "fullscreen", true, prefs)
+                SwitchSetting(tr(R.string.x11_fullscreen), "fullscreen", true, prefs)
                 ChoiceSetting(
-                    "方向",
+                    tr(R.string.x11_orientation),
                     "forceOrientation",
-                    listOf("横屏" to "landscape", "竖屏" to "portrait"),
+                    listOf(tr(R.string.x11_orientation_landscape) to "landscape", tr(R.string.x11_orientation_portrait) to "portrait"),
                     prefs,
                 )
-                SwitchSetting("延伸到挖孔区域", "hideCutout", true, prefs)
-                SwitchSetting("保持屏幕常亮", "keepScreenOn", true, prefs)
+                SwitchSetting(tr(R.string.x11_hide_cutout), "hideCutout", true, prefs)
+                SwitchSetting(tr(R.string.x11_keep_screen_on), "keepScreenOn", true, prefs)
 
-                SettingSection("③ 鼠标")
+                SettingSection(tr(R.string.x11_section_mouse))
                 ChoiceSetting(
-                    "鼠标模式",
+                    tr(R.string.x11_mouse_mode),
                     "touchMode",
-                    listOf("触控板" to "1", "模拟触摸" to "2"),
+                    listOf(tr(R.string.x11_touchpad_alt) to "1", tr(R.string.x11_emulated_touch) to "2"),
                     prefs,
                 )
 
@@ -1440,7 +1458,7 @@ internal fun LabsGuestAppsPage(
                     ) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
-                                "选择应用",
+                                tr(R.string.x11_action_select_apps),
                                 color = XAccent,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1497,7 +1515,7 @@ internal fun LabsGuestAppPickerPage(
                     val out = File(dir, "${GuestAppShortcuts.id(target)}-${System.currentTimeMillis()}.img")
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         out.outputStream().use { output -> input.copyTo(output) }
-                    } ?: error("无法读取所选图片")
+                    } ?: error(tr(R.string.x11_read_image_failed))
                     GuestGuiApps.setCustomIcon(context, target, out)
                     out.absolutePath
                 }.getOrNull()
@@ -1517,7 +1535,7 @@ internal fun LabsGuestAppPickerPage(
                 }
                 apps = result
                 busy = false
-                if (result == null) error = "读取 Linux 应用失败，点刷新重试"
+                if (result == null) error = tr(R.string.x11_load_linux_apps_failed)
             }
         }
     }
@@ -1585,8 +1603,8 @@ internal fun LabsGuestAppPickerPage(
                 }
                 pinning = null
                 pinNote = buildString {
-                    append(displayName).append("：").append(pin.message)
-                    if (icon == null) append("（没有可用图标，使用应用默认图标）")
+                    append(tr(R.string.x11_pin_note, displayName, pin.message))
+                    if (icon == null) append(tr(R.string.x11_pin_no_icon_suffix))
                 }
             }
         }
@@ -1604,7 +1622,7 @@ internal fun LabsGuestAppPickerPage(
                         .padding(top = linuxHubPageContentTopPadding())
                 ) {
                     LinuxHubContentTopProbe()
-                    SettingSection("① 显示名称")
+                    SettingSection(tr(R.string.x11_section_display_name))
                     GlassPane(
                         modifier = Modifier.fillMaxWidth(),
                         shape = continuousRoundedShape(18.dp),
@@ -1628,18 +1646,18 @@ internal fun LabsGuestAppPickerPage(
                         )
                     }
 
-                    SettingSection("② 图标")
-                    ActionSetting("自定义图标", if (editIcon != null) "已选择" else "选择图片") {
+                    SettingSection(tr(R.string.x11_section_icon))
+                    ActionSetting(tr(R.string.x11_custom_icon), if (editIcon != null) tr(R.string.x11_selected_label) else tr(R.string.x11_choose_image)) {
                         iconPicker.launch("image/*")
                     }
                     if (editIcon != null) {
-                        ActionSetting("移除自定义图标", "恢复原图标") {
+                        ActionSetting(tr(R.string.x11_remove_custom_icon), tr(R.string.x11_restore_original_icon)) {
                             GuestGuiApps.setCustomIcon(context, target, null)
                             editIcon = null
                             editVersion++
                         }
                     }
-                    ActionSetting("恢复默认设置", "名称和图标") {
+                    ActionSetting(tr(R.string.x11_restore_defaults), tr(R.string.x11_name_and_icon)) {
                         GuestGuiApps.clearCustomization(context, target)
                         editName = ""
                         editIcon = null
@@ -1652,7 +1670,7 @@ internal fun LabsGuestAppPickerPage(
                             GuestGuiApps.setDisplayName(context, target, editName.ifBlank { null })
                             editVersion++
                             editing = null
-                            pinNote = "已保存“${GuestGuiApps.displayName(context, target)}”；固定到桌面时会使用新名称和图标"
+                            pinNote = tr(R.string.x11_saved_note, GuestGuiApps.displayName(context, target))
                         },
                         modifier = Modifier.fillMaxWidth(),
                         pressedScale = 0.97f,
@@ -1662,7 +1680,7 @@ internal fun LabsGuestAppPickerPage(
                             shape = continuousRoundedShape(16.dp),
                         ) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("保存", color = XAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Text(tr(R.string.x11_action_save), color = XAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -1679,7 +1697,7 @@ internal fun LabsGuestAppPickerPage(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            "已选择 ${selected.size} 个",
+                            tr(R.string.x11_selected_count, selected.size),
                             color = XText, fontSize = 13.sp,
                             modifier = Modifier.padding(start = 4.dp),
                         )
@@ -1692,14 +1710,14 @@ internal fun LabsGuestAppPickerPage(
                                 pressedScale = 0.94f,
                             ) {
                                 Text(
-                                    "清空", color = XAccent, fontSize = 13.sp,
+                                    tr(R.string.x11_action_clear_all), color = XAccent, fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                 )
                             }
                             LinuxHubPressable(onClick = { scan() }, pressedScale = 0.94f) {
                                 Text(
-                                    if (busy) "读取中" else "刷新",
+                                    if (busy) tr(R.string.x11_loading_short) else tr(R.string.x11_action_refresh),
                                     color = XAccent, fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1726,7 +1744,7 @@ internal fun LabsGuestAppPickerPage(
                                 decorationBox = { inner ->
                                     Box(contentAlignment = Alignment.CenterStart) {
                                         if (query.isEmpty()) Text(
-                                            "搜索 Linux 应用",
+                                            tr(R.string.x11_search_linux_apps_hint),
                                             color = XText.copy(alpha = 0.42f), fontSize = 14.sp,
                                         )
                                         inner()
@@ -1738,7 +1756,7 @@ internal fun LabsGuestAppPickerPage(
                             if (query.isNotEmpty()) {
                                 LinuxHubPressable(onClick = { query = "" }, pressedScale = 0.94f) {
                                     Text(
-                                        "清除", color = XAccent, fontSize = 12.sp,
+                                        tr(R.string.x11_action_clear), color = XAccent, fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                                     )
@@ -1754,9 +1772,9 @@ internal fun LabsGuestAppPickerPage(
                     }
 
                     when {
-                        apps == null -> NoteSetting("应用", if (busy) "正在读取 Linux 应用…" else "尚未读取")
-                        apps?.isEmpty() == true -> NoteSetting("应用", "没有找到已安装的 Linux 图形应用")
-                        filtered.isEmpty() -> NoteSetting("搜索", "没有匹配的应用，换个关键词试试")
+                        apps == null -> NoteSetting(tr(R.string.x11_apps_label), if (busy) tr(R.string.x11_loading_linux_apps) else tr(R.string.x11_not_loaded))
+                        apps?.isEmpty() == true -> NoteSetting(tr(R.string.x11_apps_label), tr(R.string.x11_no_linux_apps))
+                        filtered.isEmpty() -> NoteSetting(tr(R.string.x11_search_label), tr(R.string.x11_no_matching_linux_apps))
                         else -> LazyColumn(
                             modifier = Modifier.fillMaxWidth().weight(1f),
                             contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
@@ -1847,7 +1865,7 @@ internal fun LabsGuestAppPickerPage(
                                                         pressedScale = 0.94f,
                                                     ) {
                                                         Text(
-                                                            "编辑", color = XAccent, fontSize = 13.sp,
+                                                            tr(R.string.x11_action_edit), color = XAccent, fontSize = 13.sp,
                                                             fontWeight = FontWeight.SemiBold,
                                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                                                         )
@@ -1858,7 +1876,7 @@ internal fun LabsGuestAppPickerPage(
                                                     pressedScale = 0.94f,
                                                 ) {
                                                     Text(
-                                                        if (pinningThis) "处理中" else "固定",
+                                                        if (pinningThis) tr(R.string.x11_action_processing) else tr(R.string.x11_action_pin),
                                                         color = XAccent, fontSize = 13.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -1983,7 +2001,7 @@ fun X11DesktopPage(autoStartDesktop: Boolean, onBack: () -> Unit) {
                 } catch (failure: Throwable) {
                     desktopStarting = false
                     desktopLaunchGuard.set(false)
-                    error = failure.message ?: "GNOME桌面启动失败"
+                    error = failure.message ?: tr(R.string.x11_desktop_start_failed)
                 }
             }
         }
@@ -2124,7 +2142,7 @@ fun X11DesktopPage(autoStartDesktop: Boolean, onBack: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 FailurePanel(
-                    report = failureReportFrom(error, fallbackHeadline = "GNOME 桌面没能起来"),
+                    report = failureReportFrom(error, fallbackHeadline = tr(R.string.x11_desktop_failure_headline)),
                     onRetry = {
                         error = null
                         desktopLaunchGuard.set(false)
@@ -2138,7 +2156,7 @@ fun X11DesktopPage(autoStartDesktop: Boolean, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("正在启动 GNOME 桌面…", color = Color.White, fontSize = 17.sp)
+                Text(tr(R.string.x11_desktop_starting), color = Color.White, fontSize = 17.sp)
             }
             !desktopFrameReady && transport.backend != com.doro.terminal.shell.wd.WdRuntime.BACKEND -> Column(
                 Modifier.fillMaxSize(),
@@ -2146,7 +2164,7 @@ fun X11DesktopPage(autoStartDesktop: Boolean, onBack: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    if (desktopStarting) "正在启动 GNOME 桌面…" else "正在等待 GNOME 首帧…",
+                    if (desktopStarting) tr(R.string.x11_desktop_starting) else tr(R.string.x11_desktop_waiting_first_frame),
                     color = Color.White,
                     fontSize = 17.sp,
                 )
@@ -2170,7 +2188,7 @@ fun X11DesktopPage(autoStartDesktop: Boolean, onBack: () -> Unit) {
                         }
                         desktopScope.launch {
                             runCatching {
-                                val hostActivity = requireNotNull(activity) { "X11输入需要Activity宿主" }
+                                val hostActivity = requireNotNull(activity) { tr(R.string.x11_host_required) }
                                 when (val backend = runtime) {
                                     is LorieX11Runtime -> {
                                         inputController = EmbeddedInputController(hostActivity, view)
@@ -2303,7 +2321,7 @@ fun X11DesktopPage(autoStartDesktop: Boolean, onBack: () -> Unit) {
                                 view.requestFocus()
                             }.onFailure {
                                 transport.markInputControllerReady(false)
-                                error = it.message ?: "桌面画面绑定失败"
+                                error = it.message ?: tr(R.string.x11_desktop_bind_failed)
                             }
                         }
                     }

@@ -40,6 +40,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.doro.terminal.shell.R
+import com.doro.terminal.shell.tr
 import com.doro.terminal.shell.wd.DesktopKeys
 
 /** 桌面壁纸那支紫（GNOME 默认壁纸的强调色），图标键用它。 */
@@ -98,25 +100,25 @@ internal fun DesktopKeyBar(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                DesktopKey("Esc", "发送 Escape") { onKey(DesktopKeys.KEY_ESCAPE) }
-                DesktopKey("Tab", "发送 Tab") { onKey(DesktopKeys.KEY_TAB) }
+                DesktopKey("Esc", tr(R.string.ui_key_send_escape)) { onKey(DesktopKeys.KEY_ESCAPE) }
+                DesktopKey("Tab", tr(R.string.ui_key_send_tab)) { onKey(DesktopKeys.KEY_TAB) }
                 DesktopKey(
                     label = "Shift",
-                    description = "切换 Shift 修饰键（锁住后下一个键带 Shift）",
+                    description = tr(R.string.ui_key_shift_description),
                     selected = shiftLocked,
                 ) { onShiftChanged(!shiftLocked) }
-                DesktopKey("Home", "发送 Home") { onKey(DesktopKeys.KEY_HOME) }
+                DesktopKey("Home", tr(R.string.ui_key_send_home)) { onKey(DesktopKeys.KEY_HOME) }
                 // 细箭头 ^（参考图就是这种，不是实心三角），第 5 列，正对下行的 v。
-                DesktopKey("", "方向键上，长按连续", repeat = true, arrow = 0) {
+                DesktopKey("", tr(R.string.ui_key_dpad_up_repeat), repeat = true, arrow = 0) {
                     onKey(DesktopKeys.KEY_DPAD_UP)
                 }
-                DesktopKey("End", "发送 End") { onKey(DesktopKeys.KEY_END) }
-                DesktopKey("PgUp", "发送 PageUp，长按连续", repeat = true) {
+                DesktopKey("End", tr(R.string.ui_key_send_end)) { onKey(DesktopKeys.KEY_END) }
+                DesktopKey("PgUp", tr(R.string.ui_key_send_pgup_repeat), repeat = true) {
                     onKey(DesktopKeys.KEY_PAGE_UP)
                 }
                 DesktopKey(
                     label = "⌨",
-                    description = "打开手机软键盘（不会收起本按键条）",
+                    description = tr(R.string.ui_key_show_keyboard),
                     tinted = true,
                 ) { onShowKeyboard() }
             }
@@ -124,29 +126,29 @@ internal fun DesktopKeyBar(
             Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                 DesktopKey(
                     label = "Alt",
-                    description = "切换 Alt 修饰键",
+                    description = tr(R.string.ui_key_alt_description),
                     selected = altLocked,
                 ) { onAltChanged(!altLocked) }
                 DesktopKey(
                     label = "Ctrl",
-                    description = "切换 Ctrl 修饰键",
+                    description = tr(R.string.ui_key_ctrl_description),
                     selected = ctrlLocked,
                 ) { onCtrlChanged(!ctrlLocked) }
-                DesktopKey("Del", "发送 Delete") { onKey(DesktopKeys.KEY_FORWARD_DEL) }
-                DesktopKey("", "方向键左，长按连续", repeat = true, arrow = 3) {
+                DesktopKey("Del", tr(R.string.ui_key_send_delete)) { onKey(DesktopKeys.KEY_FORWARD_DEL) }
+                DesktopKey("", tr(R.string.ui_key_dpad_left_repeat), repeat = true, arrow = 3) {
                     onKey(DesktopKeys.KEY_DPAD_LEFT)
                 }
                 // 第 5 列，正对上行 ^
-                DesktopKey("", "方向键下，长按连续", repeat = true, arrow = 2) {
+                DesktopKey("", tr(R.string.ui_key_dpad_down_repeat), repeat = true, arrow = 2) {
                     onKey(DesktopKeys.KEY_DPAD_DOWN)
                 }
-                DesktopKey("", "方向键右，长按连续", repeat = true, arrow = 1) {
+                DesktopKey("", tr(R.string.ui_key_dpad_right_repeat), repeat = true, arrow = 1) {
                     onKey(DesktopKeys.KEY_DPAD_RIGHT)
                 }
-                DesktopKey("PgDn", "发送 PageDown，长按连续", repeat = true) {
+                DesktopKey("PgDn", tr(R.string.ui_key_send_pgdn_repeat), repeat = true) {
                     onKey(DesktopKeys.KEY_PAGE_DOWN)
                 }
-                DesktopKey("✕", "收起按键条", accent = true) { onClose() }
+                DesktopKey("✕", tr(R.string.ui_key_bar_close), accent = true) { onClose() }
             }
         }
     }
@@ -215,7 +217,7 @@ private fun DesktopKey(
                     contentDescription = description
                     role = Role.Button
                     this.selected = selected
-                    stateDescription = if (selected) "已锁定" else "未锁定"
+                    stateDescription = if (selected) tr(R.string.ui_key_locked) else tr(R.string.ui_key_unlocked)
                     onClick(label = description) {
                         currentOnClick()
                         true

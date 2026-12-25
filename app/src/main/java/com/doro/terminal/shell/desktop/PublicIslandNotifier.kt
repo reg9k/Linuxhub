@@ -1,5 +1,8 @@
 package com.doro.terminal.shell.desktop
 
+import com.doro.terminal.shell.R
+import com.doro.terminal.shell.tr
+
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
@@ -59,7 +62,7 @@ internal object PublicIslandNotifier {
         // 超级岛模板；检测到协议可用时只走 miui.focus.param。
         if (XiaomiIslandNotifier.isHyperOsIslandSupported(context)) return
         if (Build.VERSION.SDK_INT >= 36) {
-            runCatching { builder.setShortCriticalText("运行中") }
+            runCatching { builder.setShortCriticalText(tr(R.string.island_short_running)) }
         }
         // API 36.1 才公开 setRequestPromotedOngoing；反射调用避免 36.0 直接链接失败。
         runCatching {

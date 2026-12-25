@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.doro.terminal.shell.R
+import com.doro.terminal.shell.tr
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.sin
@@ -254,7 +255,7 @@ internal fun AppleLiquidGlassDock(
                     ),
             ) {
                 DockTabButton(
-                    label = "主页",
+                    label = tr(R.string.final_dock_home),
                     selected = visuallySelectedDestination == AppleDockDestination.HOME,
                     outlineIcon = R.drawable.ic_msg_home,
                     filledIcon = R.drawable.ic_msg_home_filled,
@@ -263,7 +264,7 @@ internal fun AppleLiquidGlassDock(
                     modifier = Modifier.weight(1f),
                 )
                 DockTabButton(
-                    label = "终端",
+                    label = tr(R.string.final_dock_terminal),
                     selected = visuallySelectedDestination == AppleDockDestination.TERMINAL,
                     outlineIcon = R.drawable.ic_msg_terminal,
                     filledIcon = R.drawable.ic_msg_terminal_filled,
@@ -272,7 +273,7 @@ internal fun AppleLiquidGlassDock(
                     modifier = Modifier.weight(1f),
                 )
                 DockTabButton(
-                    label = "设置",
+                    label = tr(R.string.final_dock_settings),
                     selected = visuallySelectedDestination == AppleDockDestination.SETTINGS,
                     outlineIcon = R.drawable.ic_msg_settings,
                     filledIcon = R.drawable.ic_msg_settings_filled,
@@ -294,7 +295,7 @@ internal fun AppleLiquidGlassDock(
                         onDisplay()
                     }
                     .semantics {
-                        contentDescription = "打开桌面"
+                        contentDescription = tr(R.string.final_dock_open_desktop)
                         role = Role.Button
                     },
                 shape = displayShape,
