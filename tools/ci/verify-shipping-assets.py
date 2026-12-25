@@ -153,7 +153,7 @@ def check_image(lock: dict) -> None:
             "shipping image libc hash is stale")
 
 
-def check_delta() -> None:
+def check_delta() -> int:
     lines = MANIFEST.read_text().splitlines()
     require(lines and lines[0] == "# linuxhub-container-assets-v1", "bad container manifest header")
     require("revision\t2026-12-21-apt-husk0045-v1" in lines, "bad container delta revision")
@@ -162,7 +162,9 @@ def check_delta() -> None:
         if line.startswith("file\t"):
             _, path, mode, digest = line.split("\t")
             file_entries[path] = (mode, digest)
-    require(len(file_entries) == 45, f"container delta should contain 45 files, got {len(file_entries)}")
+    require(len(file_entries) >= 45, f"container delta should contain at least 45 files, got {len(file_entries)}")
+    require(any(p.startswith("usr/share/locale-langpack/ru/") for p in file_entries),
+            "container delta is missing Russian language catalogs")
     apt_entries = [p for p in file_entries if p.startswith("var/lib/apt/lists/mirrors.ustc.edu.cn_ubuntu-ports_dists_")]
     require(len(apt_entries) == 20, f"container delta APT list count {len(apt_entries)} != 20")
     require("etc/apt/sources.list" in file_entries, "container delta missing etc/apt/sources.list")
@@ -181,6 +183,7 @@ def check_delta() -> None:
             require(digest.hexdigest() == file_entries[rel][1], f"delta hash mismatch for {rel}")
             seen.add(rel)
     require(seen == set(file_entries), "container delta has missing payloads")
+    return len(file_entries)
 
 
 def main() -> int:
@@ -205,7 +208,7 @@ def main() -> int:
         print("      lock / manager constants are checked here, full image bytes only in the release workspace.")
     else:
         check_image(lock)
-    check_delta()
+    delta_count = check_delta()
     print("shipping assets: PASS")
     if args.source_only:
         print("  image: tracked lock + manager constants checked; binary bytes skipped")
@@ -213,7 +216,7 @@ def main() -> int:
         print(f"  image: {lock['size']} bytes, {lock['sha256']}")
         print(f"  archive: {lock['archive_entries']} entries, 20 APT indices")
     print("  APK runtime assets: Husk 0.0.46, 10/10 hashes match")
-    print("  container delta: 45/45 payloads match manifest")
+    print(f"  container delta: {delta_count} payloads match manifest")
     return 0
 
 

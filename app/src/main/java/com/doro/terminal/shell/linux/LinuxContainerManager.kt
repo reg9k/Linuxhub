@@ -1,7 +1,10 @@
 package com.doro.terminal.shell.linux
 
 import android.content.Context
+import com.doro.terminal.shell.GuestLocale
+import com.doro.terminal.shell.R
 import com.doro.terminal.shell.apps.AndroidAppsToDesktop
+import com.doro.terminal.shell.tr
 import com.doro.terminal.shell.wd.WdBridge
 import android.net.ConnectivityManager
 import android.os.Build
@@ -64,13 +67,19 @@ class LinuxContainerManager(private val context: Context) {
      * path traversal outside it. Used by LinuxHub desktop helpers.
      */
     fun resolveContainerFile(path: String, mustExist: Boolean = true): File {
-        require(path.startsWith('/')) { "容器路径必须是绝对路径" }
-        require(path.none { it == '\u0000' || it == '\r' || it == '\n' }) { "容器路径包含非法字符" }
+        require(path.startsWith('/')) { tr(R.string.manager_error_container_path_absolute) }
+        require(path.none { it == '\u0000' || it == '\r' || it == '\n' }) {
+            tr(R.string.manager_error_container_path_invalid)
+        }
         val root = paths.rootfsDir.canonicalFile
         val candidate = File(root, path.removePrefix("/")).canonicalFile
         val rootPrefix = root.path + File.separator
-        require(candidate.path == root.path || candidate.path.startsWith(rootPrefix)) { "容器路径越界" }
-        if (mustExist) require(candidate.exists()) { "容器路径不存在: $path" }
+        require(candidate.path == root.path || candidate.path.startsWith(rootPrefix)) {
+            tr(R.string.manager_error_container_path_escape)
+        }
+        if (mustExist) require(candidate.exists()) {
+            tr(R.string.manager_error_container_path_missing, path)
+        }
         return candidate
     }
 
@@ -96,15 +105,15 @@ class LinuxContainerManager(private val context: Context) {
      * 现在时间几乎全部花在第一项（解包 1.5 GB），其余四项都是秒级，所以清单就按
      * 真实耗时排，不再为了「看起来做了很多」凑条数。
      */
-    private val initTaskSteps: List<Pair<String, String>> = listOf(
-        "image" to "系统镜像解包",
-        "env" to "桌面环境与桌面应用",
+    private val initTaskSteps: List<Pair<String, String>> get() = listOf(
+        "image" to tr(R.string.manager_task_image),
+        "env" to tr(R.string.manager_task_env),
         // 顺序必须和 initialize() 里 execute() 的真实执行顺序一致：
         // image → env → account → codebuddy → sudo → gpu
-        "account" to "登录账户",
+        "account" to tr(R.string.manager_task_account),
         "codebuddy" to "CodeBuddy Code",
-        "sudo" to "管理员权限",
-        "gpu" to "GPU 线路",
+        "sudo" to tr(R.string.manager_task_sudo),
+        "gpu" to tr(R.string.manager_task_gpu),
     )
 
     private fun seedInitTasks() {
@@ -138,7 +147,7 @@ class LinuxContainerManager(private val context: Context) {
         val label = initTaskList.getOrNull(index)?.label ?: key
         sink(
             createContainerProgress(
-                message ?: "第 ${index + 1}/$total 项：正在处理$label",
+                message ?: tr(R.string.manager_step_progress, index + 1, total, label),
                 percent.coerceIn(0, 99),
                 tasks = initTaskList,
             ),
@@ -189,7 +198,7 @@ class LinuxContainerManager(private val context: Context) {
                 val seconds = (SystemClock.elapsedRealtime() - startedAt) / 1_000L
                 if (seconds < 25L) continue
                 if (seconds % 25L != 0L) continue
-                sink(createContainerProgress("$label（已等待 $seconds 秒）", percent.coerceIn(0, 99)))
+                sink(createContainerProgress(tr(R.string.manager_step_waiting, label, seconds), percent.coerceIn(0, 99)))
             }
         }
         heartbeat.isDaemon = true
@@ -210,10 +219,10 @@ class LinuxContainerManager(private val context: Context) {
         gpuProfile: GpuProfile = GpuProfile.AUTO,
         onProgress: (InitializationProgress) -> Unit = {}
     ): ContainerConfig {
-        require(LinuxAccount.isValidUsername(username)) { "用户名格式无效" }
-        require(password.size >= 6) { "密码至少需要六位" }
-        check(Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")) { "当前仅支持 ARM64 设备" }
-        check(!isInitialized()) { "Ubuntu 已经初始化完成" }
+        require(LinuxAccount.isValidUsername(username)) { tr(R.string.manager_error_username_invalid) }
+        require(password.size >= 6) { tr(R.string.manager_error_password_too_short) }
+        check(Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")) { tr(R.string.manager_error_arm64_only) }
+        check(!isInitialized()) { tr(R.string.manager_error_already_initialized) }
         val requestedComponents = components.filter { it.supported }.toSet()
         var state = loadInitializationState()?.takeIf {
             it.username == username && it.gpuProfile == gpuProfile
@@ -255,7 +264,7 @@ class LinuxContainerManager(private val context: Context) {
                 appendLog("DONE ${step.name}")
             }
 
-            execute(InitializationStep.EXTRACT_SYSTEM, "正在解包系统镜像", quiet = true) {
+            execute(InitializationStep.EXTRACT_SYSTEM, tr(R.string.manager_progress_extract_image), quiet = true) {
                 // 体积从资产本身读，不再写死：镜像从 2.24 GB 瘦到 1.62 GB 之后，
                 // 写死的「2.4 GB」就变成界面上的一句假话，而 openFd 一次就能拿到真实长度。
                 val imageBytes = runCatching {
@@ -269,7 +278,8 @@ class LinuxContainerManager(private val context: Context) {
                 step(
                     "image",
                     12,
-                    imageSizeLabel?.let { "正在解包系统镜像（$it）" } ?: "正在解包系统镜像",
+                    imageSizeLabel?.let { tr(R.string.manager_progress_extract_image_size, it) }
+                        ?: tr(R.string.manager_progress_extract_image),
                 )
                 if (!paths.rootfsReadyMarker.isFile) {
                     paths.rootfsDir.deleteRecursively()
@@ -287,15 +297,23 @@ class LinuxContainerManager(private val context: Context) {
                         ) { percent ->
                             val usedSeconds = (System.nanoTime() - startedAt) / 1_000_000_000L
                             val elapsed = if (usedSeconds >= 60) {
-                                "${usedSeconds / 60} 分 ${usedSeconds % 60} 秒"
+                                tr(
+                                    R.string.manager_elapsed_minutes_seconds,
+                                    usedSeconds / 60,
+                                    usedSeconds % 60,
+                                )
                             } else {
-                                "$usedSeconds 秒"
+                                tr(R.string.manager_elapsed_seconds, usedSeconds)
                             }
                             val nowMs = System.nanoTime() / 1_000_000L
                             initTaskList = initTaskList.map {
                                 if (it.key == "image") {
                                     it.copy(
-                                        detail = "已解包 $percent% · 已用 $elapsed",
+                                        detail = tr(
+                                            R.string.manager_progress_extract_image_detail,
+                                            percent,
+                                            elapsed,
+                                        ),
                                         updatedAtMs = nowMs,
                                     )
                                 } else {
@@ -304,7 +322,11 @@ class LinuxContainerManager(private val context: Context) {
                             }
                             onProgress(InitializationProgress(
                                 step = InitializationStep.EXTRACT_SYSTEM,
-                                message = "正在解包系统镜像 $percent% · 已用 $elapsed",
+                                message = tr(
+                                    R.string.manager_progress_extract_image_percent,
+                                    percent,
+                                    elapsed,
+                                ),
                                 // 12 → 78：解包占整轮的大头，进度条要跟着它走
                                 percent = 12 + percent * 66 / 100,
                                 tasks = snapshotTasks(),
@@ -320,8 +342,11 @@ class LinuxContainerManager(private val context: Context) {
                 }
                 finishStep("image")
             }
-            execute(InitializationStep.CREATE_CONTAINER, "正在接入桌面环境") {
-                step("env", 80, "正在接入桌面环境与桌面应用")
+            execute(
+                InitializationStep.CREATE_CONTAINER,
+                tr(R.string.manager_progress_connect_env),
+            ) {
+                step("env", 80, tr(R.string.manager_progress_connect_env_apps))
                 writeContainerFiles()
                 ensureMergedUsrLayout(onProgress)
                 installClientExecutables()
@@ -336,67 +361,94 @@ class LinuxContainerManager(private val context: Context) {
                 ensureHuskLibraryPath()
                 finishStep("env")
             }
-            execute(InitializationStep.CREATE_USER, "正在创建登录账户") {
-                step("account", InitializationStep.CREATE_USER.progress, "正在创建登录账户")
+            execute(
+                InitializationStep.CREATE_USER,
+                tr(R.string.manager_progress_create_account),
+            ) {
+                step(
+                    "account",
+                    InitializationStep.CREATE_USER.progress,
+                    tr(R.string.manager_progress_create_account),
+                )
                 runAsRoot(userCreationScript(username, password), "create-user")
                 finishStep("account")
             }
-            execute(InitializationStep.INSTALL_CLAUDE_CLI, "正在安装 CodeBuddy Code") {
-                step("codebuddy", InitializationStep.INSTALL_CLAUDE_CLI.progress, "正在安装 CodeBuddy Code")
+            execute(
+                InitializationStep.INSTALL_CLAUDE_CLI,
+                tr(R.string.manager_progress_install_codebuddy),
+            ) {
+                step(
+                    "codebuddy",
+                    InitializationStep.INSTALL_CLAUDE_CLI.progress,
+                    tr(R.string.manager_progress_install_codebuddy),
+                )
                 ensureCodeBuddyCli()
                 finishStep("codebuddy")
             }
-            execute(InitializationStep.CONFIGURE_SUDO, "正在设置管理员权限") {
-                step("sudo", InitializationStep.CONFIGURE_SUDO.progress, "正在设置管理员权限")
+            execute(
+                InitializationStep.CONFIGURE_SUDO,
+                tr(R.string.manager_progress_configure_sudo),
+            ) {
+                step(
+                    "sudo",
+                    InitializationStep.CONFIGURE_SUDO.progress,
+                    tr(R.string.manager_progress_configure_sudo),
+                )
                 ensureSudoInstalled(username)
                 finishStep("sudo")
             }
-            execute(InitializationStep.INITIALIZE_ENVIRONMENT, "正在完成系统设置") {
+            execute(
+                InitializationStep.INITIALIZE_ENVIRONMENT,
+                tr(R.string.manager_progress_finalize),
+            ) {
                 // A fresh rootfs already contains these files, but treating the
                 // delta as "already applied" without checking it let a stale
                 // image quietly skip APK-owned fixes. Apply it for real; the
                 // updater is hash-based and therefore a no-op for matching files.
                 applyBundledContainerAssetUpdate(username)
-                noteProgress("正在写入系统环境配置", 96)
+                noteProgress(tr(R.string.manager_progress_write_env), 96)
                 runAsRoot(environmentScript(username), "initialize-environment")
-                noteProgress("正在创建用户目录", 96)
+                noteProgress(tr(R.string.manager_progress_create_user_dirs), 96)
                 ensureUserDirectories(username)
-                noteProgress("正在接入 deb 安装器", 96)
+                noteProgress(tr(R.string.manager_progress_deb_installer), 96)
                 ensureDebPackageInstaller(username)
                 // 浏览器以前只挂在 App 启动/进桌面时的 ensureStartupMaintenance 上，
                 // 于是「初始化完成」的树里其实没有浏览器，第一次进桌面还得再等几分钟装。
                 // 这几步属于最终 overlay，跟 vendor 应用同一层，收在初始化里。
-                noteProgress("正在准备浏览器（Firefox）", 97)
+                noteProgress(tr(R.string.manager_progress_browser), 97)
                 ensureFirefoxProduct()
-                noteProgress("正在接入浏览器视频解码", 97)
+                noteProgress(tr(R.string.manager_progress_browser_media), 97)
                 ensureFirefoxNoShell()
                 ensureFirefoxMediaFix()
                 removeLegacyChrome()
                 // Fresh installs must contain the same GNOME overlay and Ubuntu
                 // defaults as an already-initialized container. startDesktop()
                 // still refreshes these APK-owned files before every launch.
-                noteProgress("正在配置桌面会话与 Dock", 98)
+                noteProgress(tr(R.string.manager_progress_desktop_dock), 98)
                 ensureGnomeSessionAssets(username)
             }
             var selectedProfile = gpuProfile
-            execute(InitializationStep.SAVE_CONFIGURATION, "正在保存 GPU 线路") {
+            execute(
+                InitializationStep.SAVE_CONFIGURATION,
+                tr(R.string.manager_progress_save_gpu),
+            ) {
                 // sudo arrived in CONFIGURE_SUDO, i.e. after the scan that ran when
                 // the package set was complete, so its RUNPATH directory
                 // (/usr/libexec/sudo) was missing from the declaration until the
                 // next app start refreshed it. Measured: `sudo` inside a shell said
                 // "libsudo_util.so.0: cannot open shared object file" right after
                 // INITIALIZATION COMPLETE, and worked after a restart (evidence 143).
-                noteProgress("正在声明运行库搜索路径", 98)
+                noteProgress(tr(R.string.manager_progress_library_path), 98)
                 ensureHuskLibraryPath()
                 if (gpuProfile != GpuProfile.SOFTWARE) {
-                    noteProgress("正在接入 Mesa 图形驱动", 98)
+                    noteProgress(tr(R.string.manager_progress_mesa), 98)
                     installMesaGpuRuntime()
                 }
-                step("gpu", 99, "正在接管 GPU 驱动")
+                step("gpu", 99, tr(R.string.manager_progress_gpu_driver))
                 val mode = prepareGpuRuntime(gpuProfile, enabled = true)
                 selectedProfile = mode.toProfile()
                 appendLog("GPU_ROUTE requested=${gpuProfile.id} resolved=${mode.id}")
-                finishStep("gpu", detail = "已启用 ${mode.id}")
+                finishStep("gpu", detail = tr(R.string.manager_gpu_enabled_detail, mode.id))
             }
             if (selectedProfile == GpuProfile.AUTO) {
                 selectedProfile = DeviceGpuProbe.detect(paths.rootfsDir).toProfile()
@@ -422,7 +474,11 @@ class LinuxContainerManager(private val context: Context) {
             // 装在内侧沙箱的日志只有 adb/run-as 能看，用户拿不到；失败时复制一份到
             // 下载目录，谁都能直接打开。
             exportInitializationLog()
-            throw IllegalStateException("${failure.message ?: "初始化失败"}\n日志：${paths.initializationLogFile.path}", failure)
+            throw IllegalStateException(
+                "${failure.message ?: tr(R.string.manager_init_failed)}\n" +
+                    tr(R.string.manager_log_path, paths.initializationLogFile.path),
+                failure,
+            )
         } finally {
             progressSink = null
             password.fill('\u0000')
@@ -492,7 +548,7 @@ class LinuxContainerManager(private val context: Context) {
             val staging = File(paths.baseDir, CONTAINER_ASSETS_STAGING_DIR)
             staging.deleteRecursively()
             check(staging.mkdirs() || staging.isDirectory) {
-                "无法创建容器资产暂存目录：${staging.path}"
+                tr(R.string.manager_error_create_assets_staging, staging.path)
             }
             try {
                 context.assets.open(CONTAINER_ASSETS_PACK_ASSET).use { input ->
@@ -520,9 +576,9 @@ class LinuxContainerManager(private val context: Context) {
     }
 
     /**
-     * Fresh initialization already unpacked the same rootfs image. Record the
-     * current manifest as applied so the first app start does not extract the
-     * delta archive or show an update page.
+     * Fresh initialization already unpacked the same rootfs image and applied
+     * the APK-owned delta. Record the current manifest so the first app start
+     * does not extract the delta archive again.
      */
     private fun markBundledContainerAssetsApplied() {
         runCatching {
@@ -593,12 +649,12 @@ class LinuxContainerManager(private val context: Context) {
             }
 
             runAsRoot(sudoAccessScript(username), "sudo-access")
-            check(!rootIsLocked()) { "root 账户密码修复失败" }
-            check(suReady()) { "su 提权位修复失败" }
-            check(hasSetuid(passwd)) { "passwd 提权位修复失败" }
+            check(!rootIsLocked()) { tr(R.string.manager_error_root_password_repair) }
+            check(suReady()) { tr(R.string.manager_error_su_setuid_repair) }
+            check(hasSetuid(passwd)) { tr(R.string.manager_error_passwd_setuid_repair) }
             // 把 su/sudo 再指回 husk-su：上面的脚本会把 /usr/bin/sudo 当发行版本体处理。
             husk.installSuWrappers()
-            check(sudoReady()) { "sudo 通路修复失败" }
+            check(sudoReady()) { tr(R.string.manager_error_sudo_path_repair) }
             paths.sudoReadyMarker.writeText("$SUDO_PACKAGE_SHA256\n$SUDO_ACCESS_MARKER_VERSION\n")
         }
     }
@@ -612,8 +668,9 @@ class LinuxContainerManager(private val context: Context) {
             ensureAptSources()
             ensureAptPackageLists()
             ensureCommonRuntimePackages()
+            ensureGuestLocales()
             ensureDesktopWallpaper()
-            installChineseTranslationPolicy()
+            installTranslationPolicy()
             removeDeprecatedSparkStore()
             ensureFirefoxProduct()
             ensureFirefoxNoShell()
@@ -744,7 +801,7 @@ class LinuxContainerManager(private val context: Context) {
         val nodeLink = File(paths.rootfsDir, "usr/local/bin/node")
         val linkPresent = nodeLink.isFile || java.nio.file.Files.isSymbolicLink(nodeLink.toPath())
         if (!node.isFile || !linkPresent) ensureNode22Runtime()
-        check(node.isFile) { "CodeBuddy 需要容器内的 Node.js 22 运行时" }
+        check(node.isFile) { tr(R.string.manager_error_codebuddy_node_runtime) }
     }
 
     private fun writeCodeBuddyRuntimeStamp() {
@@ -780,7 +837,7 @@ class LinuxContainerManager(private val context: Context) {
                 verifyAsset(CODEBUDDY_ASSET, CODEBUDDY_SHA256)
                 val staging = File(paths.rootfsDir, "opt/.codebuddy-staging")
                 staging.deleteRecursively()
-                check(staging.mkdirs()) { "无法创建 CodeBuddy Code 解包目录" }
+                check(staging.mkdirs()) { tr(R.string.manager_error_codebuddy_unpack_dir) }
                 try {
                     // 约 300 MB 解包：按 10% 报进度，别让初始化在 96% 看起来卡死。
                     var reportedPercent = -1
@@ -788,18 +845,31 @@ class LinuxContainerManager(private val context: Context) {
                         TarGzExtractor.extract(input, staging, CODEBUDDY_ASSET_SIZE) { archivePercent ->
                             if (archivePercent != reportedPercent && archivePercent % 10 == 0) {
                                 reportedPercent = archivePercent
-                                noteProgress("正在内置 CodeBuddy Code $archivePercent%", 96)
+                                noteProgress(
+                                    tr(R.string.manager_progress_codebuddy_embedding, archivePercent),
+                                    96,
+                                )
                             }
                         }
                     }
                     val extracted = File(staging, "package")
-                    check(File(extracted, "package.json").isFile) { "CodeBuddy Code 归档缺少 package.json" }
-                    check(File(extracted, "bin/codebuddy").isFile) { "CodeBuddy Code 归档缺少入口" }
-                    check(File(extracted, "lib/node/index.js").isFile) { "CodeBuddy Code 归档缺少 Node 入口" }
-                    check(File(extracted, "dist/codebuddy.js").isFile) { "CodeBuddy Code 归档缺少 CLI 产物" }
+                    check(File(extracted, "package.json").isFile) {
+                        tr(R.string.manager_error_codebuddy_missing_package_json)
+                    }
+                    check(File(extracted, "bin/codebuddy").isFile) {
+                        tr(R.string.manager_error_codebuddy_missing_entry)
+                    }
+                    check(File(extracted, "lib/node/index.js").isFile) {
+                        tr(R.string.manager_error_codebuddy_missing_node_entry)
+                    }
+                    check(File(extracted, "dist/codebuddy.js").isFile) {
+                        tr(R.string.manager_error_codebuddy_missing_cli)
+                    }
                     clampCodeBuddyPermissions(extracted)
                     installDir.deleteRecursively()
-                    check(extracted.renameTo(installDir)) { "CodeBuddy Code 落地失败" }
+                    check(extracted.renameTo(installDir)) {
+                        tr(R.string.manager_error_codebuddy_install)
+                    }
                     clampCodeBuddyPermissions(installDir)
                     installCodeBuddyLauncher()
                     writeCodeBuddyRuntimeStamp()
@@ -815,7 +885,7 @@ class LinuxContainerManager(private val context: Context) {
     }
 
     fun ensureDesktopRuntimeAssets(gpuAcceleration: Boolean = true) {
-        val config = requireNotNull(loadConfig()) { "Ubuntu 尚未初始化" }
+        val config = requireNotNull(loadConfig()) { tr(R.string.manager_error_not_initialized) }
         val home = File(paths.rootfsDir, "home/${config.username}")
         if (!home.isDirectory) return
         synchronized(desktopProfileLock) {
@@ -854,11 +924,10 @@ class LinuxContainerManager(private val context: Context) {
         installClientExecutables()
         cleanupDeprecatedSystemProfileAssets()
 
-        val desktopAsset = GnomeDesktopAssets.applicationAssets.single {
-            it.destination == "linuxhub-deb-installer.desktop"
-        }
         val applications = File(paths.rootfsDir, "usr/share/applications").apply { mkdirs() }
-        copyProfileAsset(desktopAsset, File(applications, desktopAsset.destination))
+        GnomeDesktopAssets.applicationAssets.forEach { desktopAsset ->
+            copyProfileAsset(desktopAsset, File(applications, desktopAsset.destination))
+        }
 
         // 这里只登记「.deb 用我们的安装器打开」这一条 —— 那是产品功能。
         // 浏览器默认值不再碰：任何"自动把它设成默认"的行为都会和用户自己的选择
@@ -893,9 +962,29 @@ class LinuxContainerManager(private val context: Context) {
         }
     }
 
+    /**
+     * The desktop-side language switcher writes ~/.config/linuxhub/locale.
+     * It overrides the app language for the guest session; without the file the
+     * guest follows the app selector.
+     */
+    private fun guestLocaleFor(username: String?): GuestLocale {
+        val override = username?.let { user ->
+            File(paths.rootfsDir, "home/$user/.config/linuxhub/locale")
+                .takeIf(File::isFile)
+                ?.readText()
+                ?.trim()
+        }
+        return if (!override.isNullOrBlank()) {
+            GuestLocale.forLanguage(override)
+        } else {
+            GuestLocale.current(context)
+        }
+    }
+
     private fun ensureUserDirectories(username: String) {
         val home = File(paths.rootfsDir, "home/$username")
         if (!home.isDirectory) return
+        val guestLocale = guestLocaleFor(username)
         val config = File(home, ".config").apply { mkdirs() }
         val localShare = File(home, ".local/share").apply { mkdirs() }
         LinuxHubUserDirectories.directories.forEach { File(home, it).mkdirs() }
@@ -903,12 +992,15 @@ class LinuxContainerManager(private val context: Context) {
         File(config, "user-dirs.dirs").writeText(
             LinuxHubUserDirectories.userDirsFile(),
         )
-        if (!File(config, "user-dirs.locale").isFile) {
-            File(config, "user-dirs.locale").writeText(LinuxHubUserDirectories.locale + "\n")
-        }
+        File(config, "user-dirs.locale").writeText(guestLocale.xdgLocale + "\n")
         val bookmarks = File(home, ".gtk-bookmarks")
-        if (!bookmarks.isFile) {
-            bookmarks.writeText(LinuxHubUserDirectories.bookmarksFile(username))
+        val updatedBookmarks = if (bookmarks.isFile) {
+            LinuxHubUserDirectories.updateBookmarks(bookmarks.readText(), username, guestLocale)
+        } else {
+            LinuxHubUserDirectories.bookmarksFile(username, guestLocale)
+        }
+        if (!bookmarks.isFile || bookmarks.readText() != updatedBookmarks) {
+            bookmarks.writeText(updatedBookmarks)
         }
         val recentlyUsed = File(localShare, "recently-used.xbel")
         if (!recentlyUsed.isFile) {
@@ -920,7 +1012,7 @@ class LinuxContainerManager(private val context: Context) {
             add(File(home, ".local"))
             addAll(LinuxHubUserDirectories.directories.map { File(home, it) })
         }
-        val userDirectoriesRevision = "$USER_DIRECTORIES_VERSION:$username:" +
+        val userDirectoriesRevision = "$USER_DIRECTORIES_VERSION:${guestLocale.xdgLocale}:$username:" +
             LinuxHubUserDirectories.directories.joinToString("|")
         if (requiredDirectories.all(File::isDirectory) &&
             paths.userDirectoriesMarker.isFile &&
@@ -945,21 +1037,23 @@ class LinuxContainerManager(private val context: Context) {
     }
 
     /**
-     * 生成 zh_CN.UTF-8 locale。独立应用和完整桌面共用，避免系统语言非中文时
-     * GTK/Qt 应用界面退回英文。已有 locale 时直接跳过。
+     * 生成受支持的全部 guest locale（en_US / ru_RU / zh_CN）。切换语言后无需重新
+     * 初始化即可使用；已有 locale 时直接跳过。
      */
-    private fun ensureChineseLocale() {
-        val localeCtype = File(paths.rootfsDir, "usr/lib/locale/zh_CN.utf8/LC_CTYPE")
-        if (localeCtype.isFile) return
-        runCatching {
-            runAsRoot(
-                "localedef -i zh_CN -f UTF-8 zh_CN.UTF-8 && " +
-                    "test -f /usr/lib/locale/zh_CN.utf8/LC_CTYPE",
-                "zh-cn-locale",
-                timeoutMs = 60_000L,
-                idleTimeoutMs = 10_000L,
-            )
-        }.onFailure { appendLog("WARN zh_CN locale unavailable: ${it.message}") }
+    private fun ensureGuestLocales() {
+        GuestLocale.entries.forEach { locale ->
+            val localeCtype = File(paths.rootfsDir, "usr/lib/locale/${locale.localeDirectory}/LC_CTYPE")
+            if (localeCtype.isFile) return@forEach
+            runCatching {
+                runAsRoot(
+                    "localedef -i ${locale.xdgLocale} -f UTF-8 ${locale.unixLocale} && " +
+                        "test -f /usr/lib/locale/${locale.localeDirectory}/LC_CTYPE",
+                    "locale-${locale.languageTag}",
+                    timeoutMs = 60_000L,
+                    idleTimeoutMs = 10_000L,
+                )
+            }.onFailure { appendLog("WARN ${locale.unixLocale} locale unavailable: ${it.message}") }
+        }
     }
 
     /**
@@ -976,7 +1070,7 @@ class LinuxContainerManager(private val context: Context) {
     }
 
     private fun ensureGnomeSessionAssets(username: String) {
-        ensureChineseLocale()
+        ensureGuestLocales()
         LegacyDesktopCleanup.removeUserArtifacts(File(paths.rootfsDir, "home/$username"))
         val share = File(paths.rootfsDir, "usr/local/share/linuxhub").apply { mkdirs() }
         val overlay = File(share, "gnome-shell-overlay")
@@ -1132,7 +1226,10 @@ class LinuxContainerManager(private val context: Context) {
                 requestedMode
             }.getOrElse { failure ->
                 appendLog("ERROR VirGL unavailable: ${failure.message}; refusing SOFTWARE fallback")
-                throw IllegalStateException("VirGL 硬件渲染不可用：${failure.message}", failure)
+                throw IllegalStateException(
+                    tr(R.string.manager_error_virgl_unavailable, failure.message.orEmpty()),
+                    failure,
+                )
             }
         }
         File(paths.rootfsDir, "etc/doro-gpu-enabled").writeText(if (enabled) "1\n" else "0\n")
@@ -1424,15 +1521,17 @@ class LinuxContainerManager(private val context: Context) {
             verifyAsset(NODE22_ASSET, NODE22_SHA256)
             val staging = File(paths.rootfsDir, "opt/.node22-staging")
             staging.deleteRecursively()
-            check(staging.mkdirs()) { "无法创建 Node.js 22 解包目录" }
+            check(staging.mkdirs()) { tr(R.string.manager_error_node_unpack_dir) }
             try {
                 context.assets.open(NODE22_ASSET).use { input ->
                     TarGzExtractor.extract(input, staging, NODE22_ASSET_SIZE)
                 }
                 val extracted = File(staging, "node22")
-                check(File(extracted, "bin/node").isFile) { "Node.js 22 归档不完整" }
+                check(File(extracted, "bin/node").isFile) {
+                    tr(R.string.manager_error_node_archive_incomplete)
+                }
                 installDir.deleteRecursively()
-                check(extracted.renameTo(installDir)) { "Node.js 22 落地失败" }
+                check(extracted.renameTo(installDir)) { tr(R.string.manager_error_node_install) }
             } finally {
                 staging.deleteRecursively()
             }
@@ -1460,7 +1559,7 @@ class LinuxContainerManager(private val context: Context) {
         verifyAsset(BABEL_OFFLINE_ASSET, BABEL_OFFLINE_SHA256)
         val debs = File(paths.rootfsDir, "tmp/husk-babel-debs")
         debs.deleteRecursively()
-        check(debs.mkdirs()) { "无法创建 Babel 离线包目录" }
+        check(debs.mkdirs()) { tr(R.string.manager_error_babel_dir) }
         try {
             context.assets.open(BABEL_OFFLINE_ASSET).use { input ->
                 TarGzExtractor.extract(input, debs, BABEL_OFFLINE_ASSET_SIZE)
@@ -1517,13 +1616,16 @@ class LinuxContainerManager(private val context: Context) {
         }
     }
 
-    private fun installChineseTranslationPolicy() {
+    private fun installTranslationPolicy() {
         File(paths.rootfsDir, "etc/dpkg/dpkg.cfg.d/zz-doro-translations").apply {
             parentFile?.mkdirs()
             writeText(
                 "# Keep gettext catalogs for LinuxHub's supported UI language.\n" +
                     "path-include=/usr/share/locale/zh_CN/LC_MESSAGES/*.mo\n" +
-                    "path-include=/usr/share/locale/zh_Hans/LC_MESSAGES/*.mo\n"
+                    "path-include=/usr/share/locale/zh_Hans/LC_MESSAGES/*.mo\n" +
+                    "path-include=/usr/share/locale/ru/LC_MESSAGES/*.mo\n" +
+                    "path-include=/usr/share/locale/ru_RU/LC_MESSAGES/*.mo\n" +
+                    "path-include=/usr/share/locale/en/LC_MESSAGES/*.mo\n"
             )
         }
     }
@@ -1685,7 +1787,7 @@ class LinuxContainerManager(private val context: Context) {
                     "    /usr/bin/wechat 2>/dev/null); do\n" +
                     "  [ -x \"\$candidate\" ] && exec \"\$candidate\" \"\$@\"\n" +
                     "done\n" +
-                    "echo \"doro-wechat: 找不到微信可执行文件\" >&2\n" +
+                    "echo \"doro-wechat: ${tr(R.string.manager_error_wechat_not_found)}\" >&2\n" +
                     "exit 127\n"
             )
             setExecutable(true, false)
@@ -1751,7 +1853,7 @@ class LinuxContainerManager(private val context: Context) {
         } finally {
             archive.delete()
         }
-        check(binary.isFile) { "Firefox 安装不完整" }
+        check(binary.isFile) { tr(R.string.manager_error_firefox_incomplete) }
         marker.writeText("${FirefoxProduct.VERSION_TAG}\n")
     }
 
@@ -1941,7 +2043,7 @@ class LinuxContainerManager(private val context: Context) {
             runCatching { Thread.sleep(120) }
         }
         if (killed > 0) {
-            appendLog("DESKTOP_STAGE 清理上一轮残留 guest 进程 $killed 个")
+            appendLog(tr(R.string.manager_log_stale_guest_cleaned, killed))
             runCatching { Thread.sleep(150) }
         }
     }
@@ -1988,7 +2090,7 @@ class LinuxContainerManager(private val context: Context) {
             if (count == 0) return@repeat
             runCatching { Thread.sleep(120) }
         }
-        if (killed > 0) appendLog("DESKTOP_STAGE 清理完整桌面残留进程 $killed 个")
+        if (killed > 0) appendLog(tr(R.string.manager_log_stale_desktop_cleaned, killed))
     }
 
     fun startDesktop(
@@ -1997,7 +2099,7 @@ class LinuxContainerManager(private val context: Context) {
     ): Process {
         appendLog("DESKTOP_STAGE begin backend=wd display=$display gpu=$gpuAcceleration")
         killStaleDesktopProcesses()
-        val config = requireNotNull(loadConfig()) { "Ubuntu 尚未初始化" }
+        val config = requireNotNull(loadConfig()) { tr(R.string.manager_error_not_initialized) }
         appendLog("DESKTOP_STAGE packages-ready")
         // Keep the client and server in lockstep after an APK update.  The
         // bridge is part of the global application environment, not a
@@ -2050,6 +2152,7 @@ class LinuxContainerManager(private val context: Context) {
                 gpuCapability,
                 busScope = context.packageName.substringAfterLast('.'),
                 agentTmpDir = guestTmp,
+                guestLocale = guestLocaleFor(config.username),
             ).replace("set -e; ", "").replace("set -e;", "")
         val startSession = "printf 'stage=outer-root\\n' >>/tmp/doro-startup-stage.log 2>/dev/null || true; " +
             GnomeDesktopCompatibility.systemServicesScript() + "; " +
@@ -2084,11 +2187,11 @@ class LinuxContainerManager(private val context: Context) {
         runtimeDir: String = "",
     ): Process {
         val clean = targets.distinctBy { it.desktopId }
-        require(clean.isNotEmpty()) { "没有要启动的独立应用" }
+        require(clean.isNotEmpty()) { tr(R.string.manager_error_no_guest_apps) }
         appendLog("GUEST_APP_STAGE begin targets=${clean.map { it.desktopId }} session=${sessionId ?: "-"}")
         // 只清理本会话自己上一次遗留的进程；不能全局清掉其它独立应用会话。
         killStaleGuestProcesses(onlySessionId = sessionId)
-        val config = requireNotNull(loadConfig()) { "Ubuntu 尚未初始化" }
+        val config = requireNotNull(loadConfig()) { tr(R.string.manager_error_not_initialized) }
         // 独立应用不拥有 GPU 结果：只装运行库，不写 /etc/husk/gpu-env、
         // 不写 /etc/doro-gpu-mode、不选路、不降级。
         installRuntime(refreshGpuEnv = false)
@@ -2109,6 +2212,7 @@ class LinuxContainerManager(private val context: Context) {
         runCatching { guestAudioBridge(effectiveRuntimeDir).start() }
             .onFailure { appendLog("WARN guest audio bridge unavailable: ${it.message}") }
         ensureGuestSessionBusAssets()
+        ensureGuestLocales()
         val script = guestAppSessionScript(
             username = config.username,
             targets = clean,
@@ -2160,7 +2264,7 @@ class LinuxContainerManager(private val context: Context) {
         socketPath: String = WdBridge.GUEST_SOCKET,
         runtimeDir: String = "",
     ): Process {
-        val config = requireNotNull(loadConfig()) { "Ubuntu 尚未初始化" }
+        val config = requireNotNull(loadConfig()) { tr(R.string.manager_error_not_initialized) }
         val script = guestAppLaunchScript(
             username = config.username,
             target = target,
@@ -2225,7 +2329,7 @@ class LinuxContainerManager(private val context: Context) {
         val shell = """
             export LH_GUEST_SESSION_MARKER=${q(marker)}
             unset DISPLAY WAYLAND_DISPLAY SESSION_MANAGER
-            export LANG=zh_CN.UTF-8 LC_ALL=zh_CN.UTF-8 LANGUAGE=zh_CN:zh
+            ${guestLocaleFor(username).envExports}
             export XDG_RUNTIME_DIR=${q(runtimeDir)}
             mkdir -p "§XDG_RUNTIME_DIR"
             chmod 700 "§XDG_RUNTIME_DIR"
@@ -2606,7 +2710,7 @@ class LinuxContainerManager(private val context: Context) {
         val shell = """
             export LH_GUEST_SESSION_MARKER=${q(marker)}
             unset DISPLAY WAYLAND_DISPLAY SESSION_MANAGER
-            export LANG=zh_CN.UTF-8 LC_ALL=zh_CN.UTF-8 LANGUAGE=zh_CN:zh
+            ${guestLocaleFor(username).envExports}
             export XDG_RUNTIME_DIR=${q(runtimeDir)}
             export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games
             export XDG_CURRENT_DESKTOP=ubuntu:GNOME XDG_SESSION_DESKTOP=ubuntu
@@ -2722,10 +2826,10 @@ class LinuxContainerManager(private val context: Context) {
         timeoutMs: Long = 30_000,
         maxOutputChars: Int = 200_000
     ): CommandExecutionResult {
-        require(command.isNotBlank()) { "命令不能为空" }
-        require(timeoutMs in 1_000..300_000) { "超时时间必须在 1-300 秒之间" }
-        require(maxOutputChars in 1_024..1_000_000) { "输出上限必须在 1KB-1MB 之间" }
-        val config = requireNotNull(loadConfig()) { "Ubuntu 尚未初始化" }
+        require(command.isNotBlank()) { tr(R.string.manager_error_empty_command) }
+        require(timeoutMs in 1_000..300_000) { tr(R.string.manager_error_timeout_range) }
+        require(maxOutputChars in 1_024..1_000_000) { tr(R.string.manager_error_output_limit_range) }
+        val config = requireNotNull(loadConfig()) { tr(R.string.manager_error_not_initialized) }
         // A terminal command may run before the asynchronous startup repair
         // finishes. Install the APT hook and .deb handler synchronously here
         // so the very first apt/dpkg operation already uses the shared path.
@@ -2870,8 +2974,8 @@ val reader = Thread {
             if (code != null) break
             Thread.sleep(WATCHDOG_POLL_MS)
             failure = when {
-                watchdog.isTotalTimedOut() -> "${operation}执行超时"
-                watchdog.isIdleTimedOut() -> "${operation}长时间无输出"
+                watchdog.isTotalTimedOut() -> tr(R.string.manager_error_operation_timeout, operation)
+                watchdog.isIdleTimedOut() -> tr(R.string.manager_error_operation_no_output, operation)
                 else -> null
             }
             if (failure != null) {
@@ -2890,7 +2994,13 @@ val reader = Thread {
             }
         }
         reader.join(PROCESS_KILL_GRACE_MS)
-        check(failure == null) { "$failure，已终止进程。日志：${paths.initializationLogFile.path}" }
+        check(failure == null) {
+            tr(
+                R.string.manager_error_watchdog_killed,
+                failure.orEmpty(),
+                paths.initializationLogFile.path,
+            )
+        }
         val code = process.waitFor()
         val captured = synchronized(output) { output.toString() }
         if (code != 0 && husk.isPresent) {
@@ -2903,10 +3013,10 @@ val reader = Thread {
             // 这里只带尾部，并把步骤名、退出码和完整日志位置写清楚。
             val tail = failureSummary(captured)
             check(false) {
-                "${operation}失败（退出码 $code）" +
+                tr(R.string.manager_error_operation_failed_code, operation, code) +
                     (if (tail.isBlank()) "" else "\n$tail") +
-                    "\n—— 完整日志：${paths.initializationLogFile.path}" +
-                    "（已复制到 下载/LinuxHub-初始化日志.txt）"
+                    "\n" + tr(R.string.manager_failure_full_log, paths.initializationLogFile.path) +
+                    tr(R.string.manager_failure_copied_to_downloads)
             }
         }
         return captured
@@ -2932,19 +3042,25 @@ val reader = Thread {
         // 界面上只放「根因 + 少量样本」，全量内容在导出的日志里。
         val summary = buildList {
             if (errorLines.isNotEmpty()) {
-                add("根因 / dpkg 报错：")
+                add(tr(R.string.manager_failure_root_cause))
                 addAll(errorLines.take(12).map { "  $it" })
-                if (errorLines.size > 12) add("  …还有 ${errorLines.size - 12} 行，见打包日志")
+                if (errorLines.size > 12) {
+                    add(tr(R.string.manager_failure_more_lines, errorLines.size - 12))
+                }
             }
             if (failedPackages.isNotEmpty()) {
-                add("没装上的包（共 ${failedPackages.size} 个）：")
+                add(tr(R.string.manager_failure_failed_packages_header, failedPackages.size))
                 addAll(failedPackages.take(10).map { "  $it" })
-                if (failedPackages.size > 10) add("  …还有 ${failedPackages.size - 10} 个")
+                if (failedPackages.size > 10) {
+                    add(tr(R.string.manager_failure_more_packages, failedPackages.size - 10))
+                }
             }
             if (auditLines.isNotEmpty()) {
-                add("仍未配置的包（共 ${auditLines.size} 行）：")
+                add(tr(R.string.manager_failure_unconfigured_header, auditLines.size))
                 addAll(auditLines.take(8).map { "  $it" })
-                if (auditLines.size > 8) add("  …还有 ${auditLines.size - 8} 行，见打包日志")
+                if (auditLines.size > 8) {
+                    add(tr(R.string.manager_failure_more_lines, auditLines.size - 8))
+                }
             }
         }
         return summary.joinToString("\n")
@@ -3160,7 +3276,7 @@ val reader = Thread {
         )
         try {
             context.assets.open(asset).use { input -> temporary.outputStream().use(input::copyTo) }
-            check(temporary.renameTo(target)) { "运行时资源替换失败：${target.name}" }
+            check(temporary.renameTo(target)) { tr(R.string.manager_error_asset_replace, target.name) }
         } finally {
             if (temporary.exists()) temporary.delete()
         }
@@ -3181,7 +3297,7 @@ val reader = Thread {
             return
         }
         targetDir.mkdirs()
-        check(targetDir.isDirectory) { "无法创建运行时资源目录：${targetDir.name}" }
+        check(targetDir.isDirectory) { tr(R.string.manager_error_runtime_asset_dir, targetDir.name) }
         targetDir.setReadable(true, false)
         targetDir.setExecutable(true, false)
         children.forEach { child ->
@@ -3201,7 +3317,7 @@ val reader = Thread {
         }
         val actual = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
         check(actual == expectedSha256) {
-            "内置资源校验失败：$asset（期望 $expectedSha256，实际 $actual）"
+            tr(R.string.manager_error_asset_checksum, asset, expectedSha256, actual)
         }
     }
 
@@ -3226,7 +3342,7 @@ val reader = Thread {
                 "mesa-gpu-runtime"
             )
             check(MesaGpuRuntime.filesReady(paths.rootfsDir, MesaGpuRuntime.criticalFiles)) {
-                "Mesa 27运行时不完整：关键DRI/Gallium文件校验失败"
+                tr(R.string.manager_error_mesa_incomplete)
             }
             paths.mesaGpuReadyMarker.writeText(MesaGpuRuntime.VERSION + "\n")
         }
@@ -3243,11 +3359,11 @@ val reader = Thread {
      */
     private fun installGnomePackages(onProgress: (InitializationProgress) -> Unit) {
         check(paths.gnomeReadyMarker.isFile) {
-            "系统镜像不完整：缺少 ${paths.gnomeReadyMarker.name}，请重新初始化"
+            tr(R.string.manager_error_system_image_missing_marker, paths.gnomeReadyMarker.name)
         }
         appendLog("SYS_PACKAGES in-image marker=${runCatching { paths.gnomeReadyMarker.readText().trim() }.getOrNull() ?: "?"}")
         onProgress(createContainerProgress(
-            "系统组件已随镜像就位",
+            tr(R.string.manager_progress_system_components_ready),
             81,
         ))
     }
@@ -3292,7 +3408,7 @@ val reader = Thread {
 
         // 图标主题随整包镜像一起装好；这里不再从离线归档里抠 .deb 现场安装。
         check(false) {
-            "系统镜像不完整：Yaru 图标主题缺失（$YARU_THEME_ICON_PACKAGE_FILE），请重新初始化"
+            tr(R.string.manager_error_yaru_missing, YARU_THEME_ICON_PACKAGE_FILE)
         }
     }
 
@@ -3325,7 +3441,7 @@ val reader = Thread {
                 runAsRoot("command -v fastfetch >/dev/null", "fastfetch-check")
             }.isSuccess) return
         onProgress(createContainerProgress(
-            "正在准备终端",
+            tr(R.string.manager_progress_prepare_terminal),
             82,
         ))
         val packageFile = File(paths.rootfsDir, "tmp/$FASTFETCH_FILE")
@@ -3350,13 +3466,13 @@ val reader = Thread {
      */
     private fun installVendorApps(onProgress: (InitializationProgress) -> Unit) {
         check(paths.rootfsReadyMarker.isFile) {
-            "系统镜像不完整：缺少 ${paths.rootfsReadyMarker.name}，请重新初始化"
+            tr(R.string.manager_error_system_image_missing_marker, paths.rootfsReadyMarker.name)
         }
         check(paths.gnomeReadyMarker.isFile) {
-            "系统镜像不完整：缺少 ${paths.gnomeReadyMarker.name}，请重新初始化"
+            tr(R.string.manager_error_system_image_missing_marker, paths.gnomeReadyMarker.name)
         }
         onProgress(createContainerProgress(
-            "基础系统就位，可选应用按需安装",
+            tr(R.string.manager_progress_base_ready),
             83,
         ))
     }
@@ -3400,20 +3516,20 @@ val reader = Thread {
         onProgress: ((InitializationProgress) -> Unit)? = null,
     ) {
         onProgress?.invoke(createContainerProgress(
-            "正在检查 Ubuntu 系统加载器",
+            tr(R.string.manager_progress_check_loader),
             80,
         ))
         val moved = MergedUsrLayout.repair(paths.rootfsDir)
         if (moved > 0) appendLog("MERGED_USR repaired entries=$moved")
         val loader = File(paths.rootfsDir, "lib/ld-linux-aarch64.so.1")
-        check(loader.isFile) { "Ubuntu 动态加载器仍不可用：/lib/ld-linux-aarch64.so.1" }
+        check(loader.isFile) { tr(R.string.manager_error_loader_unavailable) }
         val dpkgDeb = File(paths.rootfsDir, "usr/bin/dpkg-deb")
-        check(dpkgDeb.isFile) { "Ubuntu 离线安装器缺失：/usr/bin/dpkg-deb" }
+        check(dpkgDeb.isFile) { tr(R.string.manager_error_dpkg_deb_missing) }
     }
 
     private fun writeContainerFiles() {
         ensureNetworkConfig()
-        installChineseTranslationPolicy()
+        installTranslationPolicy()
     }
 
     private fun userCreationScript(username: String, password: CharArray): String {
@@ -3462,7 +3578,11 @@ val reader = Thread {
             if (!log.isFile) emptyList() else log.readLines().takeLast(200)
         }.getOrDefault(emptyList())
         val partial = partialPackageIssues
-        val partialNote = if (partial > 0) "有 $partial 个系统包没完成配置（其余已可用）" else null
+        val partialNote = if (partial > 0) {
+            tr(R.string.manager_diagnostics_partial_packages, partial)
+        } else {
+            null
+        }
         return InitializationDiagnostics(
             failedMessage = listOfNotNull(state?.failedMessage, partialNote).joinToString("\n").ifBlank { null },
             completedStep = state?.completedStep?.name,
@@ -3503,7 +3623,9 @@ val reader = Thread {
         }
         val temporary = File(paths.initializationStateFile.path + ".tmp")
         temporary.outputStream().use { values.store(it, "Doro initialization checkpoint") }
-        check(temporary.renameTo(paths.initializationStateFile)) { "初始化检查点保存失败" }
+        check(temporary.renameTo(paths.initializationStateFile)) {
+            tr(R.string.manager_error_save_checkpoint)
+        }
     }
 
     /** 把初始化日志复制到公共下载目录，失败时可以脱离 adb 直接取。 */
@@ -3639,7 +3761,7 @@ val reader = Thread {
         private const val SUDO_PACKAGE_SHA256 =
             "e42a9bce73cbe70b287661738f4bcc365cad1243e8d127412ba751471c928d3d"
         private const val SUDO_ACCESS_MARKER_VERSION = "standard-setuid-v1"
-        private const val DEB_INSTALLER_ASSETS_VERSION = "deb-installer-assets-v2"
+        private const val DEB_INSTALLER_ASSETS_VERSION = "deb-installer-assets-v3"
         private const val USER_DIRECTORIES_VERSION = "linuxhub-user-directories-v1"
         private const val MESA_GPU_ASSET = "offline/mesa-for-android-container_27.0.0-devel-20261025-r2_ubuntu_noble_arm64.tar"
         private const val MESA_GPU_SHA256 = "6c456733fe9d3ef7a7a2d6c5519a42d55023f634842c16b48a8b9a817927f846"

@@ -35,6 +35,9 @@ fonts-dejavu
 fonts-noto-cjk
 language-pack-gnome-zh-hans
 language-pack-zh-hans
+language-pack-gnome-ru
+language-pack-ru
+hunspell-ru
 libatomic1
 libgl1-mesa-dri
 mesa-utils
